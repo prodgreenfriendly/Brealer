@@ -1,0 +1,33 @@
+name: Compilar Brealer
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descomprimir
+        run: Expand-Archive Brealer-codigo.zip -DestinationPath codigo
+      - name: Configurar
+        run: cmake -S codigo -B build -A x64
+      - name: Compilar
+        run: cmake --build build --config Release --parallel
+      - name: Pruebas
+        run: ./build/BrealerTests_artefacts/Release/BrealerTests.exe
+      - name: Validar VST3
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.3/pluginval_Windows.zip -OutFile pv.zip
+          Expand-Archive pv.zip -DestinationPath pv
+          $vst = "$PWD\build\Brealer_artefacts\Release\VST3\Brealer.vst3"
+          $p = Start-Process .\pv\pluginval.exe -ArgumentList "--strictness-level 8 --validate `"$vst`"" -Wait -PassThru -NoNewWindow
+          exit $p.ExitCode
+      - name: Publicar descarga
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive build\Brealer_artefacts\Release\VST3\Brealer.vst3 Brealer-Windows-VST3.zip
+          gh release create "v1.0.${{ github.run_number }}" Brealer-Windows-VST3.zip --title "Brealer v1.0.${{ github.run_number }}" --notes "VST3 para Windows 64 bits"
